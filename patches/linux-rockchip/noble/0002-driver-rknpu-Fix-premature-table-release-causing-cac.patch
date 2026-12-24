@@ -1,0 +1,89 @@
+From 4ce30c69537ac3908e09b05179dc92d8b942eb94 Mon Sep 17 00:00:00 2001
+From: Shuangjie Lin <shuangjie.lin@rock-chips.com>
+Date: Mon, 24 Mar 2025 11:26:24 +0800
+Subject: [PATCH 2/3] driver: rknpu: Fix premature table release causing cache
+ flush error
+
+Signed-off-by: Shuangjie Lin <shuangjie.lin@rock-chips.com>
+Change-Id: I3df3dbf3a77e4308a923fa333d137d11d9439be5
+[backport: dropped the rv1126b config hunk, absent from this tree]
+---
+ drivers/rknpu/include/rknpu_mem.h |  1 +
+ drivers/rknpu/rknpu_drv.c         |  7 ++++++-
+ drivers/rknpu/rknpu_mem.c         | 14 +++++++++-----
+ 3 files changed, 16 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/rknpu/include/rknpu_mem.h b/drivers/rknpu/include/rknpu_mem.h
+index 9cc5d1d42..02396c402 100644
+--- a/drivers/rknpu/include/rknpu_mem.h
++++ b/drivers/rknpu/include/rknpu_mem.h
+@@ -33,6 +33,7 @@ struct rknpu_mem_object {
+ 	struct page **pages;
+ 	struct sg_table *sgt;
+ 	struct dma_buf *dmabuf;
++	struct dma_buf_attachment *attachment;
+ 	struct list_head head;
+ 	unsigned int owner;
+ };
+diff --git a/drivers/rknpu/rknpu_drv.c b/drivers/rknpu/rknpu_drv.c
+index e8afa9778..8b4a38fd9 100644
+--- a/drivers/rknpu/rknpu_drv.c
++++ b/drivers/rknpu/rknpu_drv.c
+@@ -544,8 +544,13 @@ static int rknpu_release(struct inode *inode, struct file *file)
+ 		vunmap(entry->kv_addr);
+ 		entry->kv_addr = NULL;
+ 
+-		if (!entry->owner)
++		if (!entry->owner) {
+ 			dma_buf_put(entry->dmabuf);
++		} else {
++			dma_buf_unmap_attachment(entry->attachment, entry->sgt,
++						 DMA_BIDIRECTIONAL);
++			dma_buf_detach(entry->dmabuf, entry->attachment);
++		}
+ 
+ 		list_del(&entry->head);
+ 		kfree(entry);
+diff --git a/drivers/rknpu/rknpu_mem.c b/drivers/rknpu/rknpu_mem.c
+index 31aede951..c975a1c73 100644
+--- a/drivers/rknpu/rknpu_mem.c
++++ b/drivers/rknpu/rknpu_mem.c
+@@ -141,6 +141,7 @@ int rknpu_mem_create_ioctl(struct rknpu_device *rknpu_dev, struct file *file,
+ 	rknpu_obj->size = PAGE_ALIGN(args.size);
+ 	rknpu_obj->dma_addr = phys;
+ 	rknpu_obj->sgt = table;
++	rknpu_obj->attachment = attachment;
+ 
+ 	args.size = rknpu_obj->size;
+ 	args.obj_addr = (__u64)(uintptr_t)rknpu_obj;
+@@ -159,9 +160,6 @@ int rknpu_mem_create_ioctl(struct rknpu_device *rknpu_dev, struct file *file,
+ 		goto err_unmap_kv_addr;
+ 	}
+ 
+-	dma_buf_unmap_attachment(attachment, table, DMA_BIDIRECTIONAL);
+-	dma_buf_detach(dmabuf, attachment);
+-
+ 	spin_lock(&rknpu_dev->lock);
+ 
+ 	session = file->private_data;
+@@ -247,9 +245,15 @@ int rknpu_mem_destroy_ioctl(struct rknpu_device *rknpu_dev, struct file *file,
+ 		vunmap(rknpu_obj->kv_addr);
+ 		rknpu_obj->kv_addr = NULL;
+ 
+-		if (!rknpu_obj->owner)
++		if (!rknpu_obj->owner) {
+ 			dma_buf_put(rknpu_obj->dmabuf);
+-
++		} else {
++			dma_buf_unmap_attachment(rknpu_obj->attachment,
++						 rknpu_obj->sgt,
++						 DMA_BIDIRECTIONAL);
++			dma_buf_detach(rknpu_obj->dmabuf,
++				       rknpu_obj->attachment);
++		}
+ 		kfree(rknpu_obj);
+ 	}
+ 
+-- 
+2.43.0
+

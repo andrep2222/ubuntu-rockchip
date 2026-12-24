@@ -1,0 +1,27 @@
+From 97c90d61308dec104780bd8ecce61fb309b0ba41 Mon Sep 17 00:00:00 2001
+From: Shuangjie Lin <shuangjie.lin@rock-chips.com>
+Date: Sun, 27 Apr 2025 16:00:33 +0800
+Subject: [PATCH 3/3] driver: rknpu: Fix missing misc_deregister() on dma heap
+ open failure
+
+Signed-off-by: Shuangjie Lin <shuangjie.lin@rock-chips.com>
+Change-Id: I8e0f622cb5090b2eae0ac819b4bfb78e35ada261
+---
+ drivers/rknpu/rknpu_drv.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/rknpu/rknpu_drv.c b/drivers/rknpu/rknpu_drv.c
+index 8b4a38fd9..94e3a0fd6 100644
+--- a/drivers/rknpu/rknpu_drv.c
++++ b/drivers/rknpu/rknpu_drv.c
+@@ -1423,6 +1423,7 @@ static int rknpu_probe(struct platform_device *pdev)
+ 	rknpu_dev->heap = rk_dma_heap_find("rk-dma-heap-cma");
+ 	if (!rknpu_dev->heap) {
+ 		LOG_DEV_ERROR(dev, "failed to find cma heap\n");
++		misc_deregister(&rknpu_dev->miscdev);
+ 		return -ENOMEM;
+ 	}
+ 	rk_dma_heap_set_dev(dev);
+-- 
+2.43.0
+
