@@ -61,6 +61,12 @@ mkdir -p live-build && cd live-build
 # Query the system to locate livecd-rootfs auto script installation path
 cp -r "$(dpkg -L livecd-rootfs | grep "auto$")" auto
 
+# Older debootstrap releases do not know newer Ubuntu suites; every Ubuntu
+# suite script is a symlink to gutsy, so add the missing one
+if [ ! -e "/usr/share/debootstrap/scripts/${SUITE}" ]; then
+    ln -s gutsy "/usr/share/debootstrap/scripts/${SUITE}"
+fi
+
 set +e
 
 export ARCH=arm64
@@ -84,6 +90,13 @@ lb config \
     --parent-mirror-binary "http://ports.ubuntu.com" \
     --keyring-packages ubuntu-keyring \
     --linux-flavours "${KERNEL_FLAVOR}"
+
+if [ -n "${EXTRA_PPAS_SUITE}" ]; then
+    # livecd-rootfs adds EXTRA_PPAS for the target suite; point them at EXTRA_PPAS_SUITE
+    # instead. Not pinned: the newer suite's archive wins wherever both carry a package
+    sed -i "s|^\(deb\(-src\)\? http://ppa.launchpad.net/.*/ubuntu\) @DISTRIBUTION@ main$|\1 ${EXTRA_PPAS_SUITE} main|" \
+        config/archives/extra-ppas.list.chroot config/archives/extra-ppas.list.binary
+fi
 
 if [ "${SUITE}" == "noble" ] || [ "${SUITE}" == "jammy" ]; then
     # Pin rockchip package archives

@@ -9,3 +9,5 @@ export KERNEL_BRANCH="noble"
 export KERNEL_FLAVOR="rockchip"
 
 export EXTRA_PPAS="jjriek/rockchip"
+# The jjriek PPAs publish no resolute builds; take packages from noble
+export EXTRA_PPAS_SUITE="noble"
